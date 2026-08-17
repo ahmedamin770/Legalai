@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LegalAI.API/LegalAI.API.csproj" />
+    <Project Path="src/LegalAI.Application/LegalAI.Application.csproj" />
+    <Project Path="src/LegalAI.Core/LegalAI.Core.csproj" />
+    <Project Path="src/LegalAI.Infrastructure/LegalAI.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LegalAI.API.IntegrationTests/LegalAI.API.IntegrationTests.csproj" />
+    <Project Path="tests/LegalAI.Application.Tests/LegalAI.Application.Tests.csproj" />
+    <Project Path="tests/LegalAI.Core.Tests/LegalAI.Core.Tests.csproj" />
+    <Project Path="tests/LegalAI.Infrastructure.IntegrationTests/LegalAI.Infrastructure.IntegrationTests.csproj" />
+  </Folder>
+</Solution>
