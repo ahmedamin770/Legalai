@@ -60,6 +60,11 @@ public sealed class GlobalExceptionHandler(
                 "Forbidden",
                 exception.Message,
                 "https://tools.ietf.org/html/rfc9110#section-15.5.4"),
+            ServiceUnavailableException => CreateProblem(
+                StatusCodes.Status503ServiceUnavailable,
+                "Service Unavailable",
+                exception.Message,
+                "https://tools.ietf.org/html/rfc9110#section-15.6.4"),
             _ => CreateProblem(
                 StatusCodes.Status500InternalServerError,
                 "Server Error",

@@ -11,6 +11,7 @@ using LegalAI.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
 namespace LegalAI.Infrastructure.Identity;
@@ -19,10 +20,13 @@ public sealed class IdentityAuthService(
     UserManager<ApplicationUser> userManager,
     ApplicationDbContext dbContext,
     ITokenService tokenService,
+    IPasswordResetEmailSender passwordResetEmailSender,
     IOptions<JwtOptions> jwtOptions,
+    IOptions<PasswordResetOptions> passwordResetOptions,
     TimeProvider timeProvider) : IAuthService
 {
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
+    private readonly PasswordResetOptions _passwordResetOptions = passwordResetOptions.Value;
 
     public async Task<RegistrationResponse> RegisterClientAsync(
         RegisterClientRequest request,
@@ -222,6 +226,72 @@ public sealed class IdentityAuthService(
                 cancellationToken);
     }
 
+    public async Task RequestPasswordResetAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!passwordResetEmailSender.IsConfigured)
+        {
+            throw new ServiceUnavailableException(
+                "Password recovery email delivery is temporarily unavailable.");
+        }
+
+        var email = NormalizeRequired(request.Email);
+        var user = await userManager.FindByEmailAsync(email);
+
+        // Always return the same API response to prevent account enumeration.
+        if (user is null || !user.IsActive)
+        {
+            return;
+        }
+
+        var identityToken = await userManager.GeneratePasswordResetTokenAsync(user);
+        var encodedToken = Base64UrlEncoder.Encode(Encoding.UTF8.GetBytes(identityToken));
+        var resetLink = BuildResetLink(user.Email!, encodedToken);
+
+        await passwordResetEmailSender.SendAsync(
+            user.Email!,
+            user.FullName,
+            resetLink,
+            cancellationToken);
+    }
+
+    public async Task ResetPasswordAsync(
+        ResetPasswordRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeRequired(request.Email);
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user is null || !user.IsActive)
+        {
+            throw new BadRequestException("The password reset request is invalid or has expired.");
+        }
+
+        string identityToken;
+        try
+        {
+            identityToken = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(request.Token));
+        }
+        catch (FormatException)
+        {
+            throw new BadRequestException("The password reset request is invalid or has expired.");
+        }
+
+        var result = await userManager.ResetPasswordAsync(user, identityToken, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            ThrowPasswordResetFailure(result);
+        }
+
+        await RevokeAllActiveTokensAsync(
+            user.Id,
+            ipAddress,
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+    }
+
     private async Task<TokenResponse> IssueTokenPairAsync(
         ApplicationUser user,
         string? ipAddress,
@@ -256,6 +326,7 @@ public sealed class IdentityAuthService(
             user.Id,
             user.FullName,
             user.Email!,
+            user.SecurityStamp!,
             roles,
             approvalStatus);
 
@@ -327,6 +398,35 @@ public sealed class IdentityAuthService(
         {
             throw new ConflictException("An account with this email already exists.");
         }
+    }
+
+    private string BuildResetLink(string email, string token)
+    {
+        var separator = _passwordResetOptions.FrontendUrl.Contains('?', StringComparison.Ordinal)
+            ? '&'
+            : '?';
+
+        return $"{_passwordResetOptions.FrontendUrl}{separator}email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
+    }
+
+    private static void ThrowPasswordResetFailure(IdentityResult result)
+    {
+        if (result.Errors.Any(error =>
+                error.Code.Equals("InvalidToken", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BadRequestException("The password reset request is invalid or has expired.");
+        }
+
+        var passwordErrors = result.Errors
+            .Select(error => error.Description)
+            .Distinct()
+            .ToArray();
+
+        throw new RequestValidationException(
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["newPassword"] = passwordErrors
+            });
     }
 
     private ApplicationUser CreateUser(

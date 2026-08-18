@@ -30,6 +30,7 @@ public sealed class JwtTokenServiceTests
             userId,
             "Ahmed Mohamed",
             "lawyer@example.com",
+            "test-security-stamp",
             [RoleNames.Lawyer],
             LawyerApprovalStatus.Pending);
 
@@ -45,6 +46,9 @@ public sealed class JwtTokenServiceTests
             claim.Type == "lawyer_status" && claim.Value == LawyerApprovalStatus.Pending.ToString());
         Assert.Contains(token.Claims, claim =>
             claim.Type == JwtRegisteredClaimNames.Sub && claim.Value == userId.ToString());
+        Assert.Contains(token.Claims, claim =>
+            claim.Type == CustomClaimTypes.SecurityStamp
+            && claim.Value == "test-security-stamp");
 
         var validationParameters = new TokenValidationParameters
         {

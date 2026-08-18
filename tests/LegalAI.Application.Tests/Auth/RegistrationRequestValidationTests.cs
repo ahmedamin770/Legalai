@@ -82,6 +82,46 @@ public sealed class RegistrationRequestValidationTests
         Assert.Contains(results, result => result.MemberNames.Contains("RefreshToken"));
     }
 
+    [Fact]
+    public void ForgotPasswordRequest_InvalidEmail_FailsValidation()
+    {
+        var request = new ForgotPasswordRequest { Email = "invalid-email" };
+
+        var results = Validate(request);
+
+        Assert.Contains(results, result => result.MemberNames.Contains("Email"));
+    }
+
+    [Fact]
+    public void ResetPasswordRequest_MismatchedPasswords_FailsValidation()
+    {
+        var request = new ResetPasswordRequest
+        {
+            Email = "user@example.com",
+            Token = "opaque-reset-token",
+            NewPassword = "NewPassword#123",
+            ConfirmPassword = "DifferentPassword#123"
+        };
+
+        var results = Validate(request);
+
+        Assert.Contains(results, result => result.MemberNames.Contains("ConfirmPassword"));
+    }
+
+    [Fact]
+    public void ResetPasswordRequest_ValidData_PassesValidation()
+    {
+        var request = new ResetPasswordRequest
+        {
+            Email = "user@example.com",
+            Token = "opaque-reset-token",
+            NewPassword = "NewPassword#123",
+            ConfirmPassword = "NewPassword#123"
+        };
+
+        Assert.Empty(Validate(request));
+    }
+
     private static IReadOnlyCollection<ValidationResult> Validate(object instance)
     {
         var results = new List<ValidationResult>();

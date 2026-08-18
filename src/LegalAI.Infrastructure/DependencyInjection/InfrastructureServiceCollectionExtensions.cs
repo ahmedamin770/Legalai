@@ -4,6 +4,7 @@ using LegalAI.Application.Auth;
 using LegalAI.Application.Common.Authorization;
 using LegalAI.Application.Lawyers;
 using LegalAI.Infrastructure.Authorization;
+using LegalAI.Infrastructure.Email;
 using LegalAI.Infrastructure.Identity;
 using LegalAI.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -30,7 +31,8 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(connectionString, npgsqlOptions => npgsqlOptions.UseVector()));
 
-        services.AddDataProtection();
+        services.AddDataProtection()
+            .SetApplicationName("LegalAI");
 
         services
             .AddIdentityCore<ApplicationUser>()
@@ -50,6 +52,33 @@ public static class InfrastructureServiceCollectionExtensions
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         });
+        services
+            .AddOptions<PasswordResetOptions>()
+            .Bind(configuration.GetSection(PasswordResetOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+        {
+            var passwordResetOptions = configuration
+                .GetSection(PasswordResetOptions.SectionName)
+                .Get<PasswordResetOptions>()
+                ?? throw new InvalidOperationException("Password reset configuration is missing.");
+            options.TokenLifespan = TimeSpan.FromMinutes(passwordResetOptions.TokenLifespanMinutes);
+        });
+        services
+            .AddOptions<SmtpOptions>()
+            .Bind(configuration.GetSection(SmtpOptions.SectionName))
+            .Validate(options => !options.Enabled
+                || (!string.IsNullOrWhiteSpace(options.Host)
+                    && !string.IsNullOrWhiteSpace(options.FromEmail)
+                    && !string.IsNullOrWhiteSpace(options.FromName)
+                    && options.Port is >= 1 and <= 65535
+                    && new System.ComponentModel.DataAnnotations.EmailAddressAttribute()
+                        .IsValid(options.FromEmail)
+                    && (string.IsNullOrWhiteSpace(options.Username)
+                        == string.IsNullOrWhiteSpace(options.Password))),
+                "Valid SMTP settings and matching username/password values are required when SMTP is enabled.")
+            .ValidateOnStart();
 
         services.AddSingleton(TimeProvider.System);
         services.Configure<AdminBootstrapOptions>(
@@ -86,6 +115,40 @@ public static class InfrastructureServiceCollectionExtensions
                     NameClaimType = ClaimTypes.Name,
                     RoleClaimType = ClaimTypes.Role
                 };
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                        var tokenSecurityStamp = context.Principal?
+                            .FindFirstValue(CustomClaimTypes.SecurityStamp);
+
+                        if (!Guid.TryParse(userIdValue, out var userId)
+                            || string.IsNullOrWhiteSpace(tokenSecurityStamp))
+                        {
+                            context.Fail("The access token is invalid.");
+                            return;
+                        }
+
+                        var dbContext = context.HttpContext.RequestServices
+                            .GetRequiredService<ApplicationDbContext>();
+                        var userState = await dbContext.Users
+                            .AsNoTracking()
+                            .Where(user => user.Id == userId)
+                            .Select(user => new { user.IsActive, user.SecurityStamp })
+                            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                        if (userState is null
+                            || !userState.IsActive
+                            || !string.Equals(
+                                userState.SecurityStamp,
+                                tokenSecurityStamp,
+                                StringComparison.Ordinal))
+                        {
+                            context.Fail("The access token is no longer valid.");
+                        }
+                    }
+                };
             });
 
         services.AddAuthorization(options =>
@@ -114,6 +177,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddScoped<IAuthService, IdentityAuthService>();
         services.AddScoped<IAccountService, IdentityAccountService>();
+        services.AddScoped<IPasswordResetEmailSender, SmtpPasswordResetEmailSender>();
         services.AddScoped<ILawyerAdministrationService, LawyerAdministrationService>();
         services.AddScoped<AdminBootstrapper>();
 

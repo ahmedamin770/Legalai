@@ -46,7 +46,10 @@ public sealed class AuthorizationPolicyConfigurationTests
             ["Jwt:Audience"] = "LegalAI.TestClient",
             ["Jwt:SigningKey"] = "A_secure_test_signing_key_that_is_long_enough_123456789",
             ["Jwt:AccessTokenMinutes"] = "15",
-            ["Jwt:RefreshTokenDays"] = "7"
+            ["Jwt:RefreshTokenDays"] = "7",
+            ["PasswordReset:FrontendUrl"] = "https://client.test/reset-password",
+            ["PasswordReset:TokenLifespanMinutes"] = "30",
+            ["Smtp:Enabled"] = "false"
         };
         var services = new ServiceCollection();
         services.AddInfrastructure(configuration);

@@ -28,4 +28,13 @@ public interface IAuthService
         RefreshTokenRequest request,
         string? ipAddress,
         CancellationToken cancellationToken = default);
+
+    Task RequestPasswordResetAsync(
+        ForgotPasswordRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task ResetPasswordAsync(
+        ResetPasswordRequest request,
+        string? ipAddress,
+        CancellationToken cancellationToken = default);
 }

@@ -65,6 +65,23 @@ public sealed class GlobalExceptionHandlerTests
         Assert.DoesNotContain("Sensitive", service.ProblemDetails?.Detail);
     }
 
+    [Fact]
+    public async Task TryHandleAsync_ServiceUnavailableException_ReturnsServiceUnavailableProblem()
+    {
+        var service = new CapturingProblemDetailsService();
+        var handler = CreateHandler(service);
+        var httpContext = new DefaultHttpContext();
+
+        var handled = await handler.TryHandleAsync(
+            httpContext,
+            new ServiceUnavailableException("Email delivery is unavailable."),
+            CancellationToken.None);
+
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, httpContext.Response.StatusCode);
+        Assert.Equal("Service Unavailable", service.ProblemDetails?.Title);
+    }
+
     private static GlobalExceptionHandler CreateHandler(IProblemDetailsService service)
     {
         return new GlobalExceptionHandler(service, NullLogger<GlobalExceptionHandler>.Instance);

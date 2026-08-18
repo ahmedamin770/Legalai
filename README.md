@@ -47,3 +47,21 @@ dotnet user-secrets remove "AdminBootstrap:Password" --project src/LegalAI.API
 ```
 
 Never add real admin credentials to `appsettings.json`, `.env`, or Git.
+
+## Password recovery email
+
+Password recovery uses SMTP through MailKit. Keep SMTP credentials in User Secrets:
+
+```powershell
+dotnet user-secrets set "Smtp:Enabled" "true" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:Host" "smtp.gmail.com" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:Port" "587" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:UseSsl" "false" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:Username" "your-email@gmail.com" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:Password" "your-provider-app-password" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:FromEmail" "your-email@gmail.com" --project src/LegalAI.API
+dotnet user-secrets set "Smtp:FromName" "LegalAI" --project src/LegalAI.API
+dotnet user-secrets set "PasswordReset:FrontendUrl" "https://your-client/reset-password" --project src/LegalAI.API
+```
+
+For Gmail, use an App Password rather than the Google account password. The reset token expires after 30 minutes by default. Password recovery endpoints are rate limited, do not reveal whether an email is registered, and revoke existing sessions after a successful reset.

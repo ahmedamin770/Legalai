@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using LegalAI.Application.Auth;
 using LegalAI.Application.Auth.Models;
+using LegalAI.Application.Common.Authorization;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -43,7 +44,8 @@ public sealed class JwtTokenService(
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Email, subject.Email),
             new(ClaimTypes.NameIdentifier, subject.UserId.ToString()),
-            new(ClaimTypes.Name, subject.FullName)
+            new(ClaimTypes.Name, subject.FullName),
+            new(CustomClaimTypes.SecurityStamp, subject.SecurityStamp)
         };
 
         claims.AddRange(subject.Roles.Select(role => new Claim(ClaimTypes.Role, role)));
@@ -51,7 +53,7 @@ public sealed class JwtTokenService(
         if (subject.LawyerApprovalStatus is not null)
         {
             claims.Add(new Claim(
-                "lawyer_status",
+                CustomClaimTypes.LawyerStatus,
                 subject.LawyerApprovalStatus.Value.ToString()));
         }
 
